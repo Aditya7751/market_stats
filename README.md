@@ -151,23 +151,4 @@ market_stats/
 | Sync Beast client, async Beast server | The outbound exchange connection is one socket with nothing to multiplex. The server fans out to N browser clients, where async I/O earns its complexity. |
 | Header-only deps vendored, Boost via `FetchContent` | Avoids a disruptive `pacman -Syu` toolchain upgrade just to get Boost from MSYS2's package manager. |
 
-## Status
 
-Phases 1–7 of the original design are complete and verified: scaffold →
-exchange adapter → stats core → pipeline → snapshotting → WS server →
-frontend. The build is clean under `-Wall -Wextra -Wpedantic`, runs live
-against Binance and Coinbase, and shuts down cleanly in ~107ms.
-
-**Known gaps**, called out rather than hidden:
-- No saturating throughput benchmark yet — the ~3,200 ticks/s figure quoted
-  during synthetic testing is the *generator's* pace, not a measured ceiling
-  (queue depth stayed near zero throughout).
-- No ThreadSanitizer run — MSYS2 doesn't support TSan; this needs a pass on
-  WSL/Linux before the lock-free claims above should be taken as verified
-  rather than reasoned-through.
-- Phases 8–11 from the original design (config file, multi-exchange
-  scale-out, metrics/logging hardening, load test harness) are intentionally
-  out of scope for this pass.
-
-Full session history, verified test results, and the environment issues that
-came up along the way are in [`HANDOFF.md`](HANDOFF.md).
