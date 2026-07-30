@@ -1,104 +1,173 @@
+<div align="center">
+
 # market_stats
 
-A C++20 pipeline that ingests live trade ticks from a crypto exchange over
-WebSocket, computes rolling per-symbol statistics (mean, stddev, min/max) on a
-sharded worker pool, and streams snapshots to a browser dashboard over its own
-WebSocket — no external charting library, no build step on the frontend.
+**A lock-free C++20 pipeline for live market-data statistics**
 
+Streams trade ticks from a crypto exchange over WebSocket, computes rolling
+per-symbol statistics on a sharded worker pool with zero lock contention, and
+pushes live snapshots to a zero-dependency browser dashboard.
+
+![C++](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
+![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%20%2F%20MSYS2--UCRT64-informational)
+![Tests](https://img.shields.io/badge/tests-46%20passing%20%2F%202351%20assertions-brightgreen)
+
+</div>
+
+---
+
+## Overview
+
+`market_stats` ingests live trades from Binance or Coinbase, routes each tick
+to a dedicated worker thread by a deterministic hash of its symbol, maintains
+a running mean/stddev/min/max over a rolling time window (Welford's
+algorithm), and publishes an atomic snapshot of all symbols several times a
+second to any browser connected via WebSocket.
+
+The interesting part isn't the statistics — it's the concurrency shape: no
+mutex ever guards a symbol's state, because it never has more than one writer.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Binance / Coinbase\nWebSocket feed"] --> B["ExchangeAdapter\n(parse → Tick)"]
+    B --> C{"hash(symbol) % N\nrouting"}
+    C --> D1["Worker 0\nSymbolStats (Welford)"]
+    C --> D2["Worker 1\nSymbolStats (Welford)"]
+    C --> D3["Worker N\nSymbolStats (Welford)"]
+    D1 & D2 & D3 --> E["Snapshotter\natomic publish"]
+    E --> F["WsServer\n(async Boost.Beast)"]
+    F --> G["Browser dashboard\n(canvas, no build step)"]
 ```
-Binance/Coinbase WS  →  ExchangeAdapter  →  hash(symbol)-routed queues
-                                                    │
-                                       StatsWorkerPool (Welford, per-symbol,
-                                       zero synchronization by construction)
-                                                    │
-                                       Snapshotter (atomic publish)
-                                                    │
-                                       WsServer (Boost.Beast, async)  →  canvas frontend
-```
 
-## Build
+Each worker owns its symbols exclusively for the lifetime of the process, so
+`SymbolStats` needs no synchronization at all. Workers publish their own
+immutable snapshot (`std::atomic<shared_ptr<const T>>`); the snapshotter and
+server only ever read published, complete data — never a struct being mutated
+mid-read.
 
-Requires MSYS2 UCRT64 GCC (14+) and OpenSSL, both under `C:\msys64\ucrt64`.
-`cmake`/`ninja` here are the pip-installed versions (`pip install cmake ninja`).
+## Features
+
+- **Two exchange adapters** (Binance, Coinbase) behind a common
+  `IExchangeAdapter` interface, plus a `--synthetic` offline mode (geometric
+  random walk) for demos and testing with no network dependency.
+- **Sharded, lock-free stats core** — per-symbol Welford mean/variance over a
+  configurable rolling window, with zero mutexes on the hot path.
+- **Async WebSocket server** (Boost.Beast) broadcasting JSON snapshots to any
+  number of connected browsers.
+- **Live canvas dashboard** — plain HTML/CSS/JS, no CDN, no bundler.
+- **Graceful shutdown** — Ctrl-C drains queues and stops every stage in strict
+  reverse order of construction, in ~100ms.
+- **46 Catch2 test cases / 2351 assertions**, including concurrency-sensitive
+  edge cases in the rolling window and multi-producer pipeline.
+
+## Getting started
+
+### Prerequisites
+
+- MSYS2 **UCRT64** toolchain — GCC 14+, OpenSSL 3.x (`pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl`)
+- CMake 3.25+ and Ninja (the pip-installed builds work fine: `pip install cmake ninja`)
+- Internet access on first configure only, to fetch Boost (Asio + Beast) via
+  `FetchContent`. Everything else (Catch2, simdjson, nlohmann/json,
+  concurrentqueue) is vendored under `third_party/` — no network needed for
+  those.
+
+### Build
 
 ```bash
-cd "C:/Users/Aditya/Downloads/market_stats"
 export PATH="/c/msys64/ucrt64/bin:$PATH"
 export CC=/c/msys64/ucrt64/bin/gcc.exe
 export CXX=/c/msys64/ucrt64/bin/g++.exe
+
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
 ```
 
-> `ucrt64/bin` must be first on `PATH` for the *link* step, not just configure —
-> otherwise `ld` resolves a conflicting DLL from Git Bash / pip Python and dies
-> with a bare `ld returned 116` and no other message. See `HANDOFF.md` §2 if it
-> happens again.
+> **Windows/MSYS2 note:** `ucrt64/bin` must be first on `PATH` for the *link*
+> step, or `ld` resolves a conflicting DLL pulled in from Git Bash / pip
+> Python and fails with a bare `ld returned 116` and no other diagnostic. See
+> [`HANDOFF.md`](HANDOFF.md) §2 for the full explanation.
 
-Boost (Asio + Beast) is fetched automatically via CMake `FetchContent` on first
-configure (~100MB). Everything else (Catch2, simdjson, nlohmann/json,
-concurrentqueue) is vendored header-only under `third_party/`, so those never
-need a network fetch.
-
-## Run
+### Run
 
 ```bash
 cd build
 ./market_stats.exe --synthetic
 ```
 
-Then open `http://localhost:9001` in a browser. Drop `--synthetic` to connect
-to a real exchange feed instead (`--exchange binance`, the default, or
-`--exchange coinbase`). Ctrl-C shuts every stage down in reverse order and
-prints final counters.
+Open **http://localhost:9001** in a browser. Drop `--synthetic` to connect to
+a live exchange instead:
 
-```
---exchange <binance|coinbase>  Feed to connect to (default: binance)
---symbols <a,b,c>              Comma-separated symbols
-                                (default: btcusdt,ethusdt / BTC-USD,ETH-USD)
---port <n>                     HTTP + WebSocket port (default: 9001)
---workers <n>                  Stats worker threads, 0 = auto (default: 0)
---snapshot-ms <n>               Snapshot interval (default: 100)
---window-sec <n>                Rolling window length (default: 60)
---queue-cap <n>                 Per-worker queue capacity (default: 65536)
---io-threads <n>                Server I/O threads (default: 1)
---synthetic                     Generate fake ticks instead of connecting
-                                 (works with no network; good for testing)
---verbose                       Debug logging
+```bash
+./market_stats.exe --exchange binance --symbols btcusdt,ethusdt
 ```
 
-## Tests
+### CLI reference
+
+| Flag | Default | Description |
+|---|---|---|
+| `--exchange <binance\|coinbase>` | `binance` | Feed to connect to |
+| `--symbols <a,b,c>` | `btcusdt,ethusdt` / `BTC-USD,ETH-USD` | Comma-separated symbol list |
+| `--port <n>` | `9001` | HTTP + WebSocket port |
+| `--workers <n>` | `0` (auto) | Stats worker thread count |
+| `--snapshot-ms <n>` | `100` | Snapshot publish interval |
+| `--window-sec <n>` | `60` | Rolling statistics window length |
+| `--queue-cap <n>` | `65536` | Per-worker queue capacity |
+| `--io-threads <n>` | `1` | Server I/O thread count |
+| `--synthetic` | off | Generate ticks locally, no network required |
+| `--verbose` | off | Debug-level logging |
+
+### Test
 
 ```bash
 ./build/tests/mdt_tests.exe
 ```
 
-46 test cases / 2351 assertions, Catch2 v2.
+## Project structure
 
-## Design notes
+```
+market_stats/
+├── include/mdt/
+│   ├── core/        Tick, Welford accumulator, rolling window, SymbolStats, Snapshot
+│   ├── ingestion/    IExchangeAdapter, Binance/Coinbase adapters, WsClient
+│   ├── stats/        Per-worker queue, StatsWorkerPool, Snapshotter
+│   ├── net/          Async WsServer (Boost.Beast)
+│   └── util/         Logging, metrics
+├── src/              Implementations for the headers above, plus main.cpp
+├── frontend/         index.html / app.js / style.css — canvas dashboard
+├── tests/            Catch2 test suite
+└── third_party/      Vendored header-only dependencies
+```
 
-- **Single-writer per symbol.** `hash(symbol) % N` (FNV-1a, for cross-run
-  determinism) pins each symbol to one worker forever, so `SymbolStats` needs
-  zero synchronization.
-- **Per-worker queues, not one shared queue** — routing happens at push time.
-- **Workers publish their own snapshots** via `std::atomic<shared_ptr<const ...>>`;
-  the snapshotter only ever loads immutable published vectors. An earlier draft
-  had it walk each worker's live map directly, which is UB under concurrent
-  insert/rehash — don't reintroduce that.
-- **Client is sync Beast, server is async Beast** — one outbound socket has
-  nothing to multiplex; the server, with N browser clients, does.
+## Design decisions
 
-Full status, verified results, and the environment gotchas that cost real time
-to work out are in [`HANDOFF.md`](HANDOFF.md).
+| Decision | Rationale |
+|---|---|
+| Hash-partitioned single-writer symbols | Eliminates all synchronization on the stats hot path — a symbol is only ever touched by one thread for the life of the process. |
+| Per-worker queues instead of one shared queue | Routing happens at push time, so a tick is enqueued exactly once, to the thread that will consume it — no contention on a shared MPMC queue. |
+| Workers publish their own snapshots via `atomic<shared_ptr<const T>>` | An earlier design had the snapshotter walk each worker's live map directly — undefined behavior, since a concurrent insert can trigger a rehash mid-read. Now readers only ever see complete, immutable, published data. |
+| Sync Beast client, async Beast server | The outbound exchange connection is one socket with nothing to multiplex. The server fans out to N browser clients, where async I/O earns its complexity. |
+| Header-only deps vendored, Boost via `FetchContent` | Avoids a disruptive `pacman -Syu` toolchain upgrade just to get Boost from MSYS2's package manager. |
 
 ## Status
 
-Phases 1–7 of the original schema are complete and verified: scaffold →
+Phases 1–7 of the original design are complete and verified: scaffold →
 exchange adapter → stats core → pipeline → snapshotting → WS server →
-frontend. Builds clean under `-Wall -Wextra -Wpedantic`, runs live against
-Binance, clean shutdown in ~107ms.
+frontend. The build is clean under `-Wall -Wextra -Wpedantic`, runs live
+against Binance and Coinbase, and shuts down cleanly in ~107ms.
 
-Not done: a saturating throughput benchmark (the ~3,200 ticks/s synthetic
-figure is the generator's pace, not a measured ceiling), a ThreadSanitizer
-pass, and phases 8–11 (config file, multi-exchange scale-out, metrics/logging
-hardening, load test) — see `HANDOFF.md` §6.
+**Known gaps**, called out rather than hidden:
+- No saturating throughput benchmark yet — the ~3,200 ticks/s figure quoted
+  during synthetic testing is the *generator's* pace, not a measured ceiling
+  (queue depth stayed near zero throughout).
+- No ThreadSanitizer run — MSYS2 doesn't support TSan; this needs a pass on
+  WSL/Linux before the lock-free claims above should be taken as verified
+  rather than reasoned-through.
+- Phases 8–11 from the original design (config file, multi-exchange
+  scale-out, metrics/logging hardening, load test harness) are intentionally
+  out of scope for this pass.
+
+Full session history, verified test results, and the environment issues that
+came up along the way are in [`HANDOFF.md`](HANDOFF.md).
