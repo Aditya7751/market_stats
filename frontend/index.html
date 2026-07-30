@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>market_stats — live</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>market_stats</h1>
+    <div class="conn">
+      <span id="dot" class="dot down"></span>
+      <span id="status">connecting…</span>
+    </div>
+  </header>
+
+  <section class="metrics">
+    <div class="metric"><span class="label">ticks</span><span id="m-ticks" class="value">0</span></div>
+    <div class="metric"><span class="label">dropped</span><span id="m-dropped" class="value">0</span></div>
+    <div class="metric"><span class="label">symbols</span><span id="m-symbols" class="value">0</span></div>
+    <div class="metric"><span class="label">snapshots/s</span><span id="m-rate" class="value">0</span></div>
+  </section>
+
+  <main>
+    <div class="chart-wrap">
+      <div class="chart-head">
+        <select id="symbol-select"></select>
+        <span id="chart-last" class="chart-last">—</span>
+      </div>
+      <!-- Plain canvas + hand-rolled drawing: no Chart.js, no CDN, no build step.
+           The page works offline, straight off the C++ server. -->
+      <canvas id="chart" width="900" height="320"></canvas>
+    </div>
+
+    <table id="table">
+      <thead>
+        <tr>
+          <th>symbol</th><th>last</th><th>open</th><th>high</th><th>low</th>
+          <th>vwap</th><th>volume</th><th>σ (window)</th><th>trades</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

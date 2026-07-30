@@ -1,0 +1,81 @@
+:root {
+  --bg: #0e1116;
+  --panel: #161b22;
+  --border: #262d36;
+  --text: #d7dde5;
+  --muted: #7d8894;
+  --accent: #4fd1c5;
+  --up: #3fb950;
+  --down: #f85149;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+h1 { margin: 0; font-size: 16px; letter-spacing: .04em; color: var(--accent); }
+
+.conn { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--down); }
+.dot.up { background: var(--up); }
+
+.metrics {
+  display: flex;
+  gap: 28px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.metric { display: flex; flex-direction: column; }
+.metric .label { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+.metric .value { font-size: 18px; }
+
+main { padding: 20px; display: grid; gap: 20px; }
+
+.chart-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+}
+.chart-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.chart-last { font-size: 20px; }
+
+select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font: inherit;
+}
+
+canvas { width: 100%; height: 320px; display: block; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--border); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+tbody tr:last-child td { border-bottom: none; }
+td.up { color: var(--up); }
+td.down { color: var(--down); }

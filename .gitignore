@@ -1,0 +1,29 @@
+# Build output (CMake + FetchContent'd Boost — ~700 MB, never commit)
+build/
+cmake-build-*/
+
+# CMake artifacts if configured in-source
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.cmake.stamp
+
+# Compiled objects / binaries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+*.exe
+*.pdb
+*.ilk
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
