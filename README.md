@@ -1,6 +1,6 @@
 <div align="center">
 
-# market_stats
+# Live Market Processor
 
 **A lock-free C++20 pipeline for live market-data statistics**
 
