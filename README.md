@@ -25,9 +25,6 @@ a running mean/stddev/min/max over a rolling time window (Welford's
 algorithm), and publishes an atomic snapshot of all symbols several times a
 second to any browser connected via WebSocket.
 
-The interesting part isn't the statistics — it's the concurrency shape: no
-mutex ever guards a symbol's state, because it never has more than one writer.
-
 ## Architecture
 
 ```mermaid
