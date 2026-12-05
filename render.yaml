@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: market-stats
+    runtime: docker
+    plan: free
+    healthCheckPath: /
